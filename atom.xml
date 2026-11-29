@@ -3,12 +3,121 @@
 
   <title>johnwfinigan.github.io</title>
   <link rel="self" type="application/atom+xml" href="https://johnwfinigan.github.io/atom.xml"/>
-  <updated>2026-05-15T00:00:00Z</updated>
+  <updated>2026-11-29T00:00:00Z</updated>
   <author>
     <name>John Finigan</name>
   </author>
   <id>tag:johnwfinigan.github.io,2015-09-14:blog</id>
-  <rights> Copyright 2015-2023 John Finigan </rights>
+  <rights> Copyright 2015-2026 John Finigan </rights>
+<entry>
+<id>tag:johnwfinigan.github.io,2026-11-29:FreeBSD-Home-Internet-Routing</id>
+<title>FreeBSD Home Internet Routing</title>
+<updated>2026-11-29T00:00:00Z</updated>
+<author> <name>John Finigan</name> </author>
+<content>
+
+   FreeBSD Home Internet Routing
+     After writing the OpenBSD and Linux home internet routing posts, I
+     started this one as a challenge to myself. Prior to this, the last time I
+     had used FreeBSD was version 4 in college around the year 2000. I did not
+     necessarily expect much, but this has turned out to be my favorite of the
+     router builds. It&#39;s fast like the Linux build, but has the &quot;classic UNIX&quot;
+     feel and conceptual legibility of the OpenBSD build.
+
+     I began by carrying over the most successful parts of the Linux router
+     build. I am serving local DNS and DHCP 4+6 using dnsmasq, and using
+     dhcpcd to request IPv6 prefix delegation from my ISP. This is in contrast
+     to my OpenBSD setup where, in its last iteration, I was using base
+     packages for all of these services. dnsmasq can update local DNS to
+     resolve the dynamically assigned addresses of its local clients. I have
+     found this very convenient.
+
+     Like my OpenBSD build, the firewall is pf.
+
+     FreeBSD by default relies on a single config file, /etc/rc.conf, for
+     basic network and service config. I try to avoid big monolithic config
+     files at work, but for a hand-tuned home device, it&#39;s nice and compact.
+     Here&#39;s mine (minus defaults):
+
+     gateway_enable=&quot;YES&quot;
+     ipv6_gateway_enable=&quot;YES&quot;
+     pf_enable=&quot;YES&quot;
+     pf_rules=&quot;/etc/pf.conf&quot;
+     pflog_enable=&quot;YES&quot;
+     dnsmasq_enable=&quot;YES&quot;
+     dhcpcd_enable=&quot;YES&quot;
+     ipv6_cpe_wanif=&quot;igb0&quot;
+     ifconfig_igb1=&quot;inet 192.168.11.1 netmask 255.255.255.0&quot;
+     ifconfig_igb1_ipv6=&quot;inet6 auto_linklocal&quot;
+     dnsproxy_enable=&quot;YES&quot;
+
+     gateway_enable and its ipv6 counterpart enable IP forwarding in the
+     kernel. ipv6_cpe_wanif tells FreeBSD to accept router advertisements on
+     the specificed WAN interface, which it would otherwise reject due to
+     being configured as a router (ie with forwarding enabled). I found that I
+     had to enable IPv6 link local addressing explicitly on my LAN interface.
+     Otherwise dnsmasq could not configure the ISP-delegated prefix on it.
+
+     On the Linux router, I was using the stubby encrypted DNS forwarder to
+     convert dnsmasq upstream requests to DNS-over-TLS. stubby worked well,
+     but it&#39;s apparently minimally maintained. Here I am using AdGuard&#39;s
+     dnsproxy &lt;https://github.com/adguardteam/dnsproxy/releases&gt; instead.
+     AdGuard builds official releases for FreeBSD (it is a golang single
+     executable), but no service is packaged. With LLM assistance I tried my
+     hand at the somewhat arcane art of FreeBSD service file creation:
+
+     $ cat /usr/local/etc/rc.d/dnsproxy
+     #!/bin/sh
+
+     # PROVIDE: dnsproxy
+     # REQUIRE: NETWORKING
+     # KEYWORD: shutdown
+
+     . /etc/rc.subr
+
+     name=&quot;dnsproxy&quot;
+     rcvar=&quot;dnsproxy_enable&quot;
+
+     pidfile=&quot;/var/run/${name}/${name}.pid&quot;
+     procname=&quot;/usr/local/bin/${name}&quot;
+
+     : ${dnsproxy_enable:=&quot;NO&quot;}
+     : ${dnsproxy_user:=&quot;dnsproxy&quot;}
+
+     command_user=&quot;${dnsproxy_user}&quot;
+     command=&quot;/usr/sbin/daemon&quot;
+     command_args=&quot;-c -f -p ${pidfile} -o /var/log/dnsproxy.log ${procname} -l 127.0.0.1 -p 5454 --cache -u quic://dns.quad9.net -f https://dns.google/dns-query&quot;
+
+     start_precmd=&quot;dnsproxy_precmd&quot;
+
+     dnsproxy_precmd()
+     {
+	 if [ ! -d &quot;/var/run/${name}&quot; ]; then
+	     install -d -o &quot;${dnsproxy_user}&quot; -g &quot;${dnsproxy_user}&quot; -m 0755 &quot;/var/run/${name}&quot;
+	 fi
+	 if [ ! -f &quot;/var/log/${name}.log&quot; ]; then
+	     install -o &quot;${dnsproxy_user}&quot; -g &quot;${dnsproxy_user}&quot; -m 0600 /dev/null &quot;/var/log/${name}.log&quot;
+	 fi
+     }
+
+     load_rc_config $name
+     run_rc_command &quot;$1&quot;
+
+     Even with LLM assistance, this took a few tries to get right. The
+     dnsproxy user has to be created separately, but the dnsproxy_precmd
+     section at the bottom ensures other required files are automatically
+     created with proper ownership.
+
+     After I had routing worked out, I decided to try running some VMs with
+     FreeBSD&#39;s built in hypervisor, bhyve, and the vm
+     &lt;https://github.com/freebsd/vm-bhyve&gt; management CLI. So far, it seems
+     like a great virtualization stack, fast but without libvirt&#39;s complexity.
+
+     Next up, I plan to try running full AdGuard Home in a jail. I have no
+     plans for a &quot;NetBSD Home Internet Routing&quot; article, but who knows what
+     the future holds.
+
+</content></entry>
 <entry>
 <id>tag:johnwfinigan.github.io,2026-05-15:Linux-Home-Internet-Routing</id>
 <title>Linux Home Internet Routing</title>
